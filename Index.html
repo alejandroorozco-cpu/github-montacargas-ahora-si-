@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Sistema Enterprise - Gestión de Montacargas</title>
+  <style>
+    :root {
+      --primary: #4f46e5; --secondary: #9333ea; --bg: #f3f4f6;
+      --success: #10b981; --warning: #f59e0b; --danger: #ef4444; --info: #3b82f6; --dark: #1f2937;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; font-family: 'Inter', system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--dark); padding: 10px; padding-bottom: 80px; overflow-x: hidden; }
+    
+    .container { max-width: 1400px; margin: 0 auto; transition: 0.3s; }
+    .hidden { display: none !important; }
+    
+    /* TOAST NOTIFICATIONS */
+    .toast-container { position: fixed; top: 20px; right: 20px; z-index: 10000; display: flex; flex-direction: column; gap: 10px; }
+    .toast { background: white; padding: 15px 20px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); border-left: 5px solid #333; animation: slideIn 0.3s ease; display: flex; align-items: center; justify-content: space-between; min-width: 280px; }
+    .toast.success { border-left-color: var(--success); }
+    .toast.error { border-left-color: var(--danger); }
+    .toast.info { border-left-color: var(--info); }
+    @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+    /* LOADER */
+    .loader-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.9); z-index: 9999; display: flex; justify-content: center; align-items: center; flex-direction: column; }
+    .spinner { border: 4px solid #f3f3f3; border-top: 4px solid var(--primary); border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    
+    /* AUTH */
+    .auth-box { max-width: 400px; margin: 40px auto; background: white; padding: 30px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
+    .auth-img { width: 100%; height: 200px; background: #e5e7eb; border-radius: 8px; margin: 15px 0 20px 0; object-fit: cover; display: flex; align-items: center; justify-content: center; color: #6b7280; font-size: 0.8rem; }
+    input, select, textarea { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #e5e7eb; border-radius: 8px; font-size: 14px; transition: 0.2s; background: #fff; }
+    input:focus, textarea:focus { border-color: var(--primary); outline: none; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1); }
+    
+    /* BUTTONS */
+    button { width: 100%; padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; margin-top: 8px; color: white; transition: 0.2s; font-size: 0.95rem; }
+    button:active { transform: scale(0.98); }
+    .btn-primary { background: linear-gradient(135deg, var(--primary), var(--secondary)); }
+    .btn-sec { background: #6b7280; }
+    .btn-warn { background: var(--warning); color: #fff; }
+    .btn-danger { background: var(--danger); }
+    .btn-success { background: var(--success); }
+    .btn-info { background: var(--info); }
+    .btn-ghost { background: transparent; color: var(--dark); border: 1px solid #ccc; }
+
+    /* SIDEBAR */
+    .sidebar { position: fixed; top:0; left: -300px; width: 280px; height: 100%; background: white; box-shadow: 2px 0 10px rgba(0,0,0,0.1); z-index: 1000; transition: 0.3s ease; padding: 20px; display: flex; flex-direction: column; }
+    .sidebar.open { left: 0; }
+    .sidebar-overlay { position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.5); z-index: 999; display: none; }
+    .sidebar-overlay.active { display: block; }
+    .menu-btn { background: none; border: none; color: var(--dark); font-size: 1.5rem; cursor: pointer; width: auto; padding: 0; margin-right: 15px; }
+    .menu-item { display: block; padding: 15px; border-bottom: 1px solid #eee; cursor: pointer; font-weight: 500; color: var(--dark); text-decoration: none; margin-bottom: 5px; border-radius: 8px;}
+    .menu-item:hover { background: #f9fafb; color: var(--primary); }
+    .menu-item.logout { color: var(--danger); border-bottom: none; margin-top: auto; }
+
+    /* FLOATING BUTTON (FAB) */
+    .fab-container { position: fixed; bottom: 30px; right: 30px; z-index: 100; }
+    .fab-btn { width: 60px; height: 60px; border-radius: 50%; background: var(--success); color: white; font-size: 30px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 15px rgba(0,0,0,0.3); border: none; cursor: pointer; transition: transform 0.2s; }
+    .fab-btn:active { transform: scale(0.9); }
+
+    /* DASHBOARD */
+    .header { background: white; padding: 20px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
+    .header-left { display: flex; align-items: center; }
+    .user-badge { display: flex; flex-direction: column; }
+    .user-badge h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: 2px; }
+    .user-badge small { color: #6b7280; font-weight: 500; }
+
+    /* METRICS */
+    .dashboard-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
+    @media(min-width: 1024px) { .dashboard-grid.supervisor-view { grid-template-columns: 3fr 1fr; } }
+    
+    .metrics-panel { background: white; padding: 20px; border-radius: 12px; height: fit-content; }
+    .metric-card { background: #f9fafb; padding: 15px; border-radius: 8px; margin-bottom: 10px; border-left: 4px solid var(--primary); display: flex; justify-content: space-between; align-items: center; }
+    .metric-val { font-size: 1.4rem; font-weight: 800; color: var(--dark); }
+    
+    /* TASKS */
+    .tasks-area { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 15px; }
+    .task-card { background: white; padding: 18px; border-radius: 12px; border-top: 5px solid var(--primary); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); transition: transform 0.2s; position: relative; }
+    .task-card:hover { transform: translateY(-3px); }
+    
+    .status-badge { padding: 4px 10px; border-radius: 20px; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
+    .st-iniciar { background: #eff6ff; color: #1d4ed8; }
+    .st-ejecutando { background: #ecfdf5; color: #047857; animation: pulse 2s infinite; }
+    .st-pausada { background: #fffbeb; color: #b45309; border: 1px dashed #f59e0b; }
+    .st-finalizado { background: #f3f4f6; color: #374151; }
+    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4); } 70% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); } 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); } }
+
+    .line-tag { background: #e0e7ff; color: #3730a3; padding: 3px 8px; border-radius: 6px; font-weight: 600; font-size: 0.8rem; display: inline-block; margin-bottom: 8px; }
+    .time-info { background: #f9fafb; padding: 10px; border-radius: 6px; margin-top: 10px; font-size: 0.85rem; border: 1px solid #f3f4f6; }
+    
+    .comment-preview { font-size: 0.8rem; color: #666; margin-top: 8px; white-space: pre-wrap; max-height: 60px; overflow: hidden; font-style: italic; }
+    .creator-info { font-size: 0.75rem; color: #6b7280; margin-bottom: 8px; display: block; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+
+    /* MODAL */
+    .modal { position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); display:none; justify-content:center; align-items:center; z-index:2000; backdrop-filter: blur(2px); }
+    .modal.active { display:flex; }
+    .modal-content { background:white; padding:30px; border-radius: 16px; width:95%; max-width:500px; max-height:90vh; overflow-y:auto; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); }
+    
+    .status-banner { padding: 20px; text-align: center; border-radius: 12px; margin-bottom: 20px; font-weight: bold; border-width: 1px; border-style: solid; }
+    .lunch { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
+    .shift { background: #f3f4f6; border-color: #d1d5db; color: #1f2937; }
+  </style>
+</head>
+<body>
+
+<!-- TOAST CONTAINER -->
+<div id="toastContainer" class="toast-container"></div>
+
+<!-- LOADER -->
+<div id="loader" class="loader-overlay hidden">
+  <div class="spinner"></div>
+  <p style="margin-top:15px; font-weight:600; color:#555">Procesando...</p>
+</div>
+
+<!-- SIDEBAR -->
+<div class="sidebar-overlay" onclick="toggleSidebar(false)"></div>
+<div id="sidebar" class="sidebar">
+  <h2 style="margin-bottom:20px; color:var(--primary); border-bottom:1px solid #eee; padding-bottom:10px;">Menú</h2>
+  
+  <div id="sb-operator" class="hidden">
+    <div class="menu-item" onclick="setEstado('almuerzo')">🍽 Ir a Almuerzo</div>
+    <div class="menu-item" onclick="setEstado('fin_turno')">🛑 Fin de Turno</div>
+  </div>
+  
+  <div class="menu-item" onclick="openIncidentModal()">⚠️ Reportar Incidencia</div>
+  <div class="menu-item logout" onclick="logout()">🏃 Salir</div>
+</div>
+
+<div class="container">
+  
+  <!-- AUTH -->
+  <div id="authView">
+    <div class="auth-box">
+      <h2 style="text-align:center; margin-bottom:10px; color:var(--primary)">Gestión de Montacargas</h2>
+      <div class="auth-img">
+        <span style="font-size: 3rem;">🚜</span>
+      </div>
+      
+      <p style="text-align:center; color:#666; margin-bottom:10px; font-size:0.9rem;">
+        Modo Demo (LocalStorage)
+      </p>
+      
+      <form id="loginForm">
+        <input type="email" id="lEmail" placeholder="Correo" required>
+        <input type="password" id="lPass" placeholder="Contraseña" required>
+        <button type="submit" class="btn-primary" id="btnLogin">Iniciar Sesión</button>
+        <button type="button" class="btn-sec" onclick="toggleAuth(true)" style="background:transparent; color:#666; margin-top:15px">Crear cuenta nueva</button>
+      </form>
+
+      <form id="regForm" class="hidden">
+        <input type="email" id="rEmail" placeholder="Correo" required>
+        <input type="text" id="rName" placeholder="Nombre completo" required>
+        <select id="rRol" required>
+          <option value="">Seleccione Rol...</option>
+          <option value="supervisor">Supervisor</option>
+          <option value="operador">Operador</option>
+        </select>
+        <input type="password" id="rPass" placeholder="Contraseña" required>
+        <button type="submit" class="btn-primary" id="btnReg">Registrar Usuario</button>
+        <button type="button" class="btn-sec" onclick="toggleAuth(false)">Cancelar</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="dashView" class="hidden">
+    <div class="header">
+      <div class="header-left">
+        <button class="menu-btn" onclick="toggleSidebar(true)">☰</button>
+        <div class="user-badge">
+          <h3 id="uName">Usuario</h3>
+          <small id="uRole">Rol</small>
+        </div>
+      </div>
+      
+      <div style="display:flex; gap:10px;">
+        <button onclick="loadData(true)" class="btn-info" style="width:auto" title="Actualizar datos">🔄</button>
+      </div>
+    </div>
+
+    <!-- BOTON FLOTANTE PARA CREAR TAREA (SOLO SUPERVISOR) -->
+    <div id="fabCreate" class="fab-container hidden">
+      <button onclick="openModal()" class="fab-btn" title="Crear Tarea">+</button>
+    </div>
+
+    <!-- BANNERS DE ESTADO (SOLO OPERADORES) -->
+    <div id="lunchBanner" class="status-banner lunch hidden">
+      <h3>🍽 Horario de Almuerzo</h3>
+      <p style="margin:10px 0;">Tiempo restante: <span id="lunchTimer" style="font-size:1.5rem; font-weight:800">30:00</span></p>
+      <small>Al terminar el tiempo, se activará automáticamente.</small>
+      <br>
+      <button onclick="setEstado('activo')" class="btn-success" style="width:auto; margin-top:15px">Regresar a Trabajar</button>
+    </div>
+    
+    <div id="shiftBanner" class="status-banner shift hidden">
+      <h3>🛑 Turno finalizado</h3>
+      <p>Hasta mañana. Descansa.</p>
+      <button onclick="setEstado('activo')" class="btn-primary" style="width:auto; margin-top:15px">Iniciar Nuevo Turno</button>
+    </div>
+
+    <!-- GRID PRINCIPAL -->
+    <div id="dashGrid" class="dashboard-grid">
+      <div class="tasks-area" id="taskGrid"></div>
+      
+      <!-- METRICAS (Derecha - Solo Supervisor) -->
+      <div id="metricsPanel" class="metrics-panel hidden">
+        <h3 style="margin-bottom:15px">Resumen del día</h3>
+        <div class="metric-card">
+          <span>Total Asignadas</span>
+          <span class="metric-val" id="mTotal">0</span>
+        </div>
+        <div class="metric-card" style="border-left-color: var(--success)">
+          <span>Finalizadas</span>
+          <span class="metric-val" id="mFinal">0</span>
+        </div>
+        <div class="metric-card" style="border-left-color: var(--info)">
+          <span>En Ejecución</span>
+          <span class="metric-val" id="mExec">0</span>
+        </div>
+        <div class="metric-card" style="border-left-color: var(--warning)">
+          <span>Pausadas</span>
+          <span class="metric-val" id="mPause">0</span>
+        </div>
+        <div style="margin-top:20px; font-size:0.8rem; color:#666;">
+            * Datos almacenados localmente.
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- MODAL CREAR TAREA -->
+<div id="taskModal" class="modal">
+  <div class="modal-content">
+    <h3 style="margin-bottom:20px">Nueva Tarea Operativa</h3>
+    <form id="taskForm">
+      <label>📍 Ubicación / Línea</label>
+      <select id="tLine" required><option>Cargando...</option></select>
+      <label>📋 Tipo de Actividad</label>
+      <select id="tType" required><option>Cargando...</option></select>
+      <label>📝 Descripción</label>
+      <textarea id="tDesc" rows="3" required placeholder="Detalles específicos..."></textarea>
+
+      <div style="background:#f9fafb; padding:15px; border-radius:8px; margin-top:15px; border:1px solid #eee">
+        <label style="margin-bottom:10px; display:block; font-weight:bold">Método de Asignación</label>
+        <div style="display:flex; gap:15px; margin-bottom:10px;">
+          <label style="font-weight:normal; display:flex; align-items:center; gap:5px; cursor:pointer">
+            <input type="radio" name="assignMode" value="auto" checked onchange="toggleAssignUI()"> 📡 Auto (Simulado)
+          </label>
+          <label style="font-weight:normal; display:flex; align-items:center; gap:5px; cursor:pointer">
+            <input type="radio" name="assignMode" value="manual" onchange="toggleAssignUI()"> 👆 Manual
+          </label>
+        </div>
+        <div id="manualAssignDiv" class="hidden">
+          <select id="tOpManual"><option value="">Seleccione Operador...</option></select>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:10px; margin-top:20px">
+        <button type="submit" class="btn-primary">Crear Tarea</button>
+        <button type="button" class="btn-sec" onclick="closeModal('taskModal')">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL COMENTARIOS -->
+<div id="commentModal" class="modal">
+  <div class="modal-content">
+    <h3>💬 Agregar Comentario</h3>
+    <p id="commentTaskTitle" style="color:#666; margin-bottom:15px; font-size:0.9rem"></p>
+    <textarea id="cText" rows="3" placeholder="Escribe tu comentario aquí..."></textarea>
+    <div style="display:flex; gap:10px; margin-top:15px">
+      <button onclick="enviarComentario()" class="btn-primary">Enviar</button>
+      <button onclick="closeModal('commentModal')" class="btn-sec">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL INCIDENCIAS -->
+<div id="incidentModal" class="modal">
+  <div class="modal-content">
+    <h3>⚠️ Registrar Incidencia</h3>
+    <form id="incidentForm">
+      
+      <label>🏷 Tipo de Incidencia</label>
+      <select id="iType" required>
+        <option value="">Seleccione...</option>
+        <option>Mecánica</option>
+        <option>Eléctrica</option>
+        <option>Hidráulica</option>
+        <option>Seguridad</option>
+        <option>Otros</option>
+      </select>
+      
+      <label>📍 Área / Línea</label>
+      <select id="iArea" required>
+         <option value="">Seleccione...</option>
+      </select>
+
+      <label>📉 Nivel de Severidad</label>
+      <select id="iSeverity" required>
+        <option value="">Seleccione...</option>
+        <option>Bajo (No detiene operación)</option>
+        <option>Medio (Requiere atención pronta)</option>
+        <option>Alto (Detiene operación)</option>
+        <option>Crítico (Riesgo de seguridad)</option>
+      </select>
+
+      <label>📝 Descripción del problema</label>
+      <textarea id="iDesc" rows="3" required placeholder="Detalla la situación..."></textarea>
+      
+      <label>🛠 Acciones Inmediatas (Opcional)</label>
+      <textarea id="iActions" rows="2" placeholder="¿Qué se hizo al momento?"></textarea>
+
+      <label>📷 Evidencia (Foto)</label>
+      <input type="file" id="iPhoto" accept="image/*">
+      <small style="color:#666">Imagen se guardará localmente (Demo).</small>
+
+      <div style="display:flex; gap:10px; margin-top:20px">
+        <button type="submit" class="btn-danger">Enviar Reporte</button>
+        <button type="button" class="btn-sec" onclick="closeModal('incidentModal')">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+/**
+ * SISTEMA ENTERPRISE - VERSION CLIENT-SIDE (GITHUB PAGES)
+ * Simula el backend usando LocalStorage
+ */
+
+// --- BASE DE DATOS LOCAL (MOCK) ---
+const DB = {
+    init: () => {
+        if(!localStorage.getItem('users')) {
+            localStorage.setItem('users', JSON.stringify([
+                {email:'admin@demo.com', pass:'123', nombre:'Admin Demo', rol:'supervisor', estado:'activo'},
+                {email:'op@demo.com', pass:'123', nombre:'Operador Demo', rol:'operador', estado:'activo'}
+            ]));
+        }
+        if(!localStorage.getItem('tasks')) localStorage.setItem('tasks', JSON.stringify([]));
+        if(!localStorage.getItem('incidents')) localStorage.setItem('incidents', JSON.stringify([]));
+    },
+    getUsers: () => JSON.parse(localStorage.getItem('users')),
+    saveUser: (u) => {
+        let users = DB.getUsers();
+        users.push(u);
+        localStorage.setItem('users', JSON.stringify(users));
+    },
+    updateUserStatus: (email, status, start) => {
+        let users = DB.getUsers();
+        let u = users.find(x => x.email === email);
+        if(u) {
+            u.estado = status;
+            u.inicioAlmuerzo = start;
+            localStorage.setItem('users', JSON.stringify(users));
+            return u;
+        }
+    },
+    getTasks: () => JSON.parse(localStorage.getItem('tasks')),
+    saveTask: (t) => {
+        let tasks = DB.getTasks();
+        tasks.push(t);
+        localStorage.setItem('tasks', JSON.stringify(tasks));
+    },
+    updateTask: (id, updates) => {
+        let tasks = DB.getTasks();
+        let t = tasks.find(x => x.id == id);
+        if(t) {
+            Object.assign(t, updates);
+            localStorage.setItem('tasks', JSON.stringify(tasks));
+        }
+    },
+    saveIncident: (i) => {
+        let incs = JSON.parse(localStorage.getItem('incidents'));
+        incs.push(i);
+        localStorage.setItem('incidents', JSON.stringify(incs));
+    }
+};
+
+// Inicializar DB
+DB.init();
+
+// --- LOGICA DEL FRONTEND ---
+let currentUser = null;
+let lunchInterval = null;
+let currentCommentTaskId = null;
+
+// Utility functions
+const showLoader = (show) => document.getElementById('loader').classList.toggle('hidden', !show);
+const closeModal = (id) => document.getElementById(id).classList.remove('active');
+const toggleSidebar = (show) => {
+  document.getElementById('sidebar').classList.toggle('open', show);
+  document.querySelector('.sidebar-overlay').classList.toggle('active', show);
+}
+
+function showToast(msg, type = 'info') {
+    const container = document.getElementById('toastContainer');
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    toast.innerHTML = `<span>${msg}</span><button onclick="this.parentElement.remove()" style="background:none;border:none;color:#555;font-size:1.2rem;width:auto;margin:0;padding:0;cursor:pointer">&times;</button>`;
+    container.appendChild(toast);
+    setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+    }, 4000);
+}
+
+// AUTH
+function toggleAuth(showReg) {
+  document.getElementById('loginForm').classList.toggle('hidden', showReg);
+  document.getElementById('regForm').classList.toggle('hidden', !showReg);
+}
+
+document.getElementById('loginForm').onsubmit = (e) => {
+  e.preventDefault(); showLoader(true);
+  
+  // Simular delay de red
+  setTimeout(() => {
+      const email = document.getElementById('lEmail').value;
+      const pass = document.getElementById('lPass').value;
+      const users = DB.getUsers();
+      const user = users.find(u => u.email === email && u.pass === pass);
+      
+      showLoader(false);
+      if(user) {
+          currentUser = user;
+          initDash();
+          showToast(`Bienvenido ${user.nombre}`, 'success');
+      } else {
+          showToast('Credenciales incorrectas', 'error');
+      }
+  }, 800);
+};
+
+document.getElementById('regForm').onsubmit = (e) => {
+  e.preventDefault(); showLoader(true);
+  setTimeout(() => {
+      const email = document.getElementById('rEmail').value;
+      const users = DB.getUsers();
+      
+      if(users.find(u => u.email === email)) {
+          showLoader(false);
+          showToast('El correo ya existe', 'error');
+          return;
+      }
+
+      const newUser = {
+          email: email,
+          pass: document.getElementById('rPass').value,
+          nombre: document.getElementById('rName').value,
+          rol: document.getElementById('rRol').value,
+          estado: 'activo'
+      };
+      
+      DB.saveUser(newUser);
+      showLoader(false);
+      showToast('Registro exitoso. Inicie sesión.', 'success');
+      toggleAuth(false);
+  }, 800);
+};
+
+// DASHBOARD SETUP
+function initDash() {
+  document.getElementById('authView').classList.add('hidden');
+  document.getElementById('dashView').classList.remove('hidden');
+  document.getElementById('uName').innerText = currentUser.nombre;
+  document.getElementById('uRole').innerText = currentUser.rol.toUpperCase();
+  
+  const isSup = currentUser.rol === 'supervisor';
+  
+  // MENU
+  document.getElementById('sb-operator').classList.toggle('hidden', isSup);
+  
+  // VISIBILIDAD
+  document.getElementById('fabCreate').classList.toggle('hidden', !isSup); 
+  document.getElementById('metricsPanel').classList.toggle('hidden', !isSup);
+  document.getElementById('dashGrid').classList.toggle('supervisor-view', isSup);
+
+  loadCatalogs();
+  checkOpStatus();
+  loadData();
+}
+
+function logout() {
+  currentUser = null;
+  document.getElementById('lEmail').value = '';
+  document.getElementById('lPass').value = '';
+  document.getElementById('dashView').classList.add('hidden');
+  document.getElementById('authView').classList.remove('hidden');
+  toggleSidebar(false);
+}
+
+function loadData(showSpin=false) {
+  if(showSpin) showLoader(true);
+  
+  setTimeout(() => {
+    // Si es operador, refrescar su estado desde DB
+    if(currentUser.rol === 'operador') {
+        const freshUser = DB.getUsers().find(u => u.email === currentUser.email);
+        currentUser = freshUser;
+        checkOpStatus();
+        if(currentUser.estado !== 'activo') {
+            if(showSpin) showLoader(false);
+            return;
+        }
+    }
+
+    let tasks = DB.getTasks();
+    // Filtros
+    if(currentUser.rol === 'operador') {
+        tasks = tasks.filter(t => t.asignadoA === currentUser.email && t.estado !== 'finalizado');
+    } else {
+        // Supervisor ve tareas de hoy (simulado: últimas 20)
+        tasks = tasks.slice(-20).reverse();
+    }
+
+    renderTasks(tasks);
+    
+    if(currentUser.rol === 'supervisor') {
+        renderMetrics();
+    }
+    
+    if(showSpin) showLoader(false);
+  }, 500);
+}
+
+function renderTasks(tasks) {
+  const grid = document.getElementById('taskGrid');
+  grid.innerHTML = '';
+  
+  if(currentUser.rol === 'operador' && currentUser.estado !== 'activo') return;
+
+  if(!tasks.length) {
+    grid.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:40px; color:#9ca3af; background:#f9fafb; border-radius:12px; border:2px dashed #e5e7eb">📭 No hay tareas pendientes</div>';
+    return;
+  }
+
+  tasks.forEach(t => {
+    const isOp = currentUser.rol === 'operador';
+    let btns = '';
+    
+    if(isOp) {
+      if(t.estado === 'iniciar') 
+        btns = `<button onclick="chState('${t.id}','ejecutando')" class="btn-primary">▶ Iniciar Actividad</button>`;
+      else if(t.estado === 'ejecutando') 
+        btns = `
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px">
+            <button onclick="chState('${t.id}','pausada')" class="btn-warn">⏸ Pausar</button>
+            <button onclick="chState('${t.id}','finalizado')" class="btn-success">✅ Terminar</button>
+          </div>`;
+      else if(t.estado === 'pausada')
+        btns = `<button onclick="chState('${t.id}','ejecutando')" class="btn-info">▶ Reanudar</button>`;
+    }
+
+    let duracionTxt = '';
+    if (t.estado === 'ejecutando') duracionTxt = 'En curso...';
+    else if (t.estado === 'pausada') duracionTxt = 'En pausa';
+    else if (t.estado === 'finalizado') duracionTxt = t.duracion || 'Finalizado';
+    else duracionTxt = '--:--:--';
+
+    const commentsPrev = t.comentarios ? `<div class="comment-preview">Ultimo: ${t.comentarios}</div>` : '';
+    // Extraer nombre del email si no tiene nombre
+    const assignedName = t.asignadoNombre || t.asignadoA.split('@')[0];
+
+    const html = `
+      <div class="task-card" style="border-top-color: ${getColor(t.estado)}">
+        <span class="line-tag">📍 ${t.linea}</span>
+        
+        <div class="creator-info">
+           📅 ${t.horaCreacion}
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:start; margin-bottom:10px">
+          <h4 style="font-size:1.1rem; width:70%">${t.tarea}</h4>
+          <span class="status-badge st-${t.estado}">${t.estado}</span>
+        </div>
+        <p style="color:#4b5563; font-size:0.9rem; margin-bottom:15px; min-height:40px">${t.descripcion}</p>
+        
+        <div class="time-info">
+          <div style="display:flex; justify-content:space-between; margin-bottom:4px">
+             <span>👤 Asignado:</span> <b>${assignedName}</b>
+          </div>
+          <div style="display:flex; justify-content:space-between; margin-bottom:4px">
+             <span>⏱ Estado:</span> <b>${duracionTxt}</b>
+          </div>
+        </div>
+        
+        ${commentsPrev}
+        
+        <div style="display:grid; grid-template-columns: 1fr 40px; gap:5px; margin-top:15px">
+           <div>${btns}</div>
+           <button onclick="openComment('${t.id}', '${t.tarea}')" class="btn-ghost" style="margin-top:0; padding:0; display:flex; align-items:center; justify-content:center; height:100%" title="Comentar">💬</button>
+        </div>
+      </div>
+    `;
+    grid.innerHTML += html;
+  });
+}
+
+function renderMetrics() {
+  const allTasks = DB.getTasks(); // En demo tomamos todas
+  const m = {
+      total: allTasks.length,
+      finalizadas: allTasks.filter(t => t.estado === 'finalizado').length,
+      ejecutando: allTasks.filter(t => t.estado === 'ejecutando').length,
+      pausadas: allTasks.filter(t => t.estado === 'pausada').length,
+      pendientes: allTasks.filter(t => t.estado === 'iniciar').length
+  };
+  
+  document.getElementById('mTotal').innerText = m.total;
+  document.getElementById('mFinal').innerText = m.finalizadas;
+  document.getElementById('mExec').innerText = m.ejecutando;
+  document.getElementById('mPause').innerText = m.pausadas + m.pendientes;
+}
+
+function getColor(s) {
+  if(s==='ejecutando') return 'var(--success)';
+  if(s==='pausada') return 'var(--warning)';
+  return 'var(--primary)';
+}
+
+function chState(id, st) {
+  showLoader(true);
+  setTimeout(() => {
+      DB.updateTask(id, { estado: st });
+      showLoader(false);
+      loadData(true);
+  }, 500);
+}
+
+function setEstado(st) {
+  showLoader(true);
+  toggleSidebar(false);
+  setTimeout(() => {
+      const now = new Date().getTime();
+      DB.updateUserStatus(currentUser.email, st, now);
+      // Actualizar objeto local
+      currentUser.estado = st;
+      currentUser.inicioAlmuerzo = now;
+      
+      showLoader(false);
+      checkOpStatus();
+  }, 500);
+}
+
+function checkOpStatus() {
+  const grid = document.getElementById('taskGrid');
+  const lunchBan = document.getElementById('lunchBanner');
+  const shiftBan = document.getElementById('shiftBanner');
+
+  grid.classList.remove('hidden');
+  lunchBan.classList.add('hidden');
+  shiftBan.classList.add('hidden');
+  
+  if(lunchInterval) clearInterval(lunchInterval);
+
+  if(currentUser.estado === 'almuerzo') {
+    grid.classList.add('hidden');
+    lunchBan.classList.remove('hidden');
+    
+    const start = currentUser.inicioAlmuerzo || new Date().getTime();
+    lunchInterval = setInterval(() => {
+       const now = new Date().getTime();
+       const diff = (30*60*1000) - (now - start);
+       if(diff <= 0) {
+         document.getElementById('lunchTimer').innerText = "00:00";
+         loadData(false); 
+       } else {
+         const m = Math.floor(diff/60000);
+         const s = Math.floor((diff%60000)/1000);
+         document.getElementById('lunchTimer').innerText = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+       }
+    }, 1000);
+
+  } else if(currentUser.estado === 'fin_turno') {
+    grid.classList.add('hidden');
+    shiftBan.classList.remove('hidden');
+  }
+}
+
+// === TAREA Y CATALOGOS ===
+function openModal() { document.getElementById('taskModal').classList.add('active'); }
+
+function loadCatalogs() {
+    // Simular catálogos
+    const tipos = ["Carga Camión", "Descarga MP", "Abastecimiento Línea", "Movimiento Interno", "Limpieza"];
+    const lineas = ["LINEA 1", "LINEA 2", "BODEGA MP", "ALMACEN PT", "PATIO"];
+    const ops = DB.getUsers().filter(u => u.rol === 'operador');
+
+    fillSel('tType', tipos);
+    fillSel('tLine', lineas);
+    
+    const selOp = document.getElementById('tOpManual');
+    selOp.innerHTML = '<option value="">Seleccione...</option>';
+    ops.forEach(o => selOp.innerHTML += `<option value="${o.email}">${o.nombre}</option>`);
+    
+    // Para incidencias tambien
+    const iArea = document.getElementById('iArea');
+    iArea.innerHTML = '<option value="">Seleccione Área/Línea...</option>';
+    ["POWER PLANT", "PCR", "LINEA 9", "LINEA 10", "CPP", "COATING", "ADMINISTRATIVO"].forEach(l => iArea.innerHTML += `<option>${l}</option>`);
+}
+
+function fillSel(id, arr) {
+  const s = document.getElementById(id);
+  s.innerHTML = '';
+  arr.forEach(x => s.innerHTML += `<option>${x}</option>`);
+}
+
+function toggleAssignUI() {
+  const mode = document.querySelector('input[name="assignMode"]:checked').value;
+  document.getElementById('manualAssignDiv').classList.toggle('hidden', mode !== 'manual');
+}
+
+document.getElementById('taskForm').onsubmit = (e) => {
+  e.preventDefault(); showLoader(true);
+  
+  setTimeout(() => {
+      const mode = document.querySelector('input[name="assignMode"]:checked').value;
+      const tLine = document.getElementById('tLine').value;
+      const tType = document.getElementById('tType').value;
+      const tDesc = document.getElementById('tDesc').value;
+      let assignedTo = document.getElementById('tOpManual').value;
+      
+      // Auto assign simulado (busca el primer operador disponible)
+      if(mode === 'auto') {
+          const ops = DB.getUsers().filter(u => u.rol === 'operador' && u.estado === 'activo');
+          if(ops.length > 0) assignedTo = ops[0].email;
+          else assignedTo = "pendiente@asignar.com";
+      }
+
+      const newTask = {
+          id: Date.now(),
+          tarea: tType,
+          descripcion: tDesc,
+          linea: tLine,
+          asignadoA: assignedTo,
+          creador: currentUser.email,
+          estado: 'iniciar',
+          horaCreacion: new Date().toLocaleTimeString(),
+          comentarios: ''
+      };
+
+      DB.saveTask(newTask);
+      
+      showLoader(false);
+      closeModal('taskModal');
+      document.getElementById('tDesc').value = '';
+      loadData();
+      showToast('Tarea creada exitosamente', 'success');
+  }, 600);
+};
+
+// === COMENTARIOS ===
+function openComment(id, title) {
+  currentCommentTaskId = id;
+  document.getElementById('commentTaskTitle').innerText = title;
+  document.getElementById('cText').value = '';
+  document.getElementById('commentModal').classList.add('active');
+}
+function enviarComentario() {
+  const txt = document.getElementById('cText').value;
+  if(!txt.trim()) return;
+  showLoader(true);
+  setTimeout(() => {
+      const task = DB.getTasks().find(t => t.id == currentCommentTaskId);
+      if(task) {
+          const newComm = `[${currentUser.nombre}]: ${txt}`;
+          DB.updateTask(currentCommentTaskId, { comentarios: newComm });
+          showLoader(false);
+          closeModal('commentModal');
+          loadData(); 
+      }
+  }, 400);
+}
+
+// === INCIDENCIAS ===
+function openIncidentModal() {
+  toggleSidebar(false);
+  document.getElementById('incidentForm').reset();
+  document.getElementById('incidentModal').classList.add('active');
+}
+
+document.getElementById('incidentForm').onsubmit = (e) => {
+  e.preventDefault();
+  
+  const datos = {
+    id: Date.now(),
+    tipoIncidencia: document.getElementById('iType').value,
+    area: document.getElementById('iArea').value,
+    severidad: document.getElementById('iSeverity').value,
+    descripcion: document.getElementById('iDesc').value,
+    accionesInmediatas: document.getElementById('iActions').value,
+    reportadoPor: currentUser.email,
+    fecha: new Date().toLocaleString()
+  };
+  
+  showLoader(true);
+  
+  // Simulamos guardado
+  setTimeout(() => {
+      DB.saveIncident(datos);
+      showLoader(false);
+      closeModal('incidentModal');
+      showToast('✅ Incidencia registrada localmente', 'success');
+  }, 1000);
+};
+</script>
+</body>
+</html>
